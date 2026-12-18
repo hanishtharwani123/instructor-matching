@@ -124,6 +124,79 @@ const instructors = [
   },
 ];
 
+// ============================================
+// DEMONSTRATION AVAILABILITY
+// ============================================
+// The supplied instructor profiles do not contain weekly
+// availability records. These synthetic schedules are
+// included for demonstration and testing purposes.
+//
+// Weekdays follow JavaScript conventions:
+// Sunday = 0, Monday = 1, ..., Saturday = 6
+//
+// Time values represent minutes since midnight.
+// Each tuple: [dayOfWeek, startTime, endTime]
+
+type AvailabilityWindow = [number, number, number];
+
+const demoAvailability: Record<
+  string,
+  AvailabilityWindow[]
+> = {
+  "INS-001": [
+    [1, 780, 1080],  // Monday: 1 PM - 6 PM
+    [3, 900, 1080],  // Wednesday: 3 PM - 6 PM
+  ],
+  "INS-002": [
+    [2, 540, 900],
+    [4, 600, 960],
+  ],
+  "INS-003": [
+    [1, 780, 1020],
+    [3, 840, 1080],
+  ],
+  "INS-004": [
+    [2, 600, 960],
+    [5, 540, 840],
+  ],
+  "INS-005": [
+    [1, 540, 780],
+    [4, 780, 1020],
+  ],
+  "INS-006": [
+    [2, 780, 1080],
+    [4, 780, 1080],
+  ],
+  "INS-007": [
+    [3, 540, 900],
+    [5, 600, 960],
+  ],
+  "INS-008": [
+    [1, 720, 1020],  // Monday: 12 PM - 5 PM
+    [3, 780, 1080],
+  ],
+  "INS-009": [
+    [2, 540, 900],
+    [4, 780, 1020],
+  ],
+  "INS-010": [
+    [1, 600, 960],
+    [5, 540, 900],
+  ],
+  "INS-011": [
+    [2, 540, 780],
+    [4, 780, 1020],
+  ],
+  "INS-012": [
+    [3, 600, 960],
+    [5, 780, 1020],
+  ],
+};
+
+// ============================================
+// PREPARED SQL STATEMENTS
+// ============================================
+
 const insertInstructor = db.prepare(`
   INSERT INTO instructors (
     id,
@@ -155,9 +228,24 @@ const insertGradeBand = db.prepare(`
   VALUES (?, ?, ?)
 `);
 
+const insertAvailability = db.prepare(`
+  INSERT INTO instructor_availability (
+    instructor_id,
+    day_of_week,
+    start_time,
+    end_time
+  )
+  VALUES (?, ?, ?, ?)
+`);
+
+// ============================================
+// SEED DATABASE TRANSACTION
+// ============================================
+
 const seedDatabase = db.transaction(() => {
   let added = 0;
   let skipped = 0;
+  let availabilityAdded = 0;
 
   for (const instructor of instructors) {
     const result = insertInstructor.run(
@@ -169,11 +257,13 @@ const seedDatabase = db.transaction(() => {
       instructor.zip
     );
 
+    // Preserve existing instructor records and user updates
     if (result.changes === 0) {
       skipped++;
       continue;
     }
 
+    // Insert subjects
     for (const subject of instructor.subjects) {
       insertSubject.run(
         instructor.id,
@@ -181,6 +271,7 @@ const seedDatabase = db.transaction(() => {
       );
     }
 
+    // Insert grade bands
     for (const [minGrade, maxGrade] of instructor.grades) {
       insertGradeBand.run(
         instructor.id,
@@ -189,11 +280,33 @@ const seedDatabase = db.transaction(() => {
       );
     }
 
+    // Insert demonstration weekly availability
+    const slots = demoAvailability[instructor.id] || [];
+
+    for (const [day, start, end] of slots) {
+      insertAvailability.run(
+        instructor.id,
+        day,
+        start,
+        end
+      );
+
+      availabilityAdded++;
+    }
+
     added++;
   }
 
-  return { added, skipped };
+  return {
+    added,
+    skipped,
+    availabilityAdded,
+  };
 });
+
+// ============================================
+// EXECUTE SEED
+// ============================================
 
 try {
   const result = seedDatabase();
@@ -201,8 +314,12 @@ try {
   console.log("Database seeding completed.");
   console.log(`Instructors added: ${result.added}`);
   console.log(`Instructors skipped: ${result.skipped}`);
+  console.log(
+    `Availability windows added: ${result.availabilityAdded}`
+  );
 } catch (error) {
   console.error("Database seeding failed:", error);
+
   process.exitCode = 1;
 } finally {
   db.close();
