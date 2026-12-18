@@ -1,4 +1,4 @@
-
+import path from "path";
 import express, {
   Request,
   Response,
@@ -40,6 +40,30 @@ app.get("/api/health", (_req, res) => {
 
 // Instructor API routes
 app.use("/api/instructors", instructorRoutes);
+
+// Serve the production frontend
+const clientBuildPath = path.resolve(
+  __dirname,
+  "../../client/build"
+);
+
+app.use(express.static(clientBuildPath));
+
+// Support React Router page navigation
+app.use((req, res, next) => {
+  if (
+    req.method === "GET" &&
+    req.path !== "/api" &&
+    !req.path.startsWith("/api/")
+  ) {
+    res.sendFile(
+      path.join(clientBuildPath, "index.html")
+    );
+    return;
+  }
+
+  next();
+});
 
 // Unknown route handler
 app.use((_req, res) => {
